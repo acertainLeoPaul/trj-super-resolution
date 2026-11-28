@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Modal
+.modal/
+*.snapshot
+
+# local caches / data
+data/
+*.pt
+*.npy
+*.npz
+
+# editors
+.vscode/
+.idea/
+.DS_Store
+thumbs.db
+
+# secrets
+.env
+.modal.toml

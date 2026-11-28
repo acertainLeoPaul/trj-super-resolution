@@ -1,0 +1,302 @@
+# Temporal Radioactive Jacobian Regularization for Multi-Frame Super-Resolution Under Distribution Shift
+
+**Leo Paul**
+
+**A technical report**
+
+---
+
+## Abstract
+
+Multi-frame super-resolution networks are conventionally assumed to benefit from
+temporal context. We show the opposite under distribution shift: a three-frame
+temporal upscaler scored *lower* than an otherwise identical single-frame model
+on heavily noised inputs, because it learns to rely on neighbouring frames whose
+noise is independent of the signal. We introduce **Temporal Radioactive Jacobian
+(TRJ) regularization**, which penalises only the input-output Jacobian blocks
+relating the reconstructed centre frame to its temporal neighbours, leaving the
+same-frame spatial derivative unpenalised so that edge response is preserved.
+Because the sensitivity ratio between cross-frame and same-frame derivatives is
+large and measurable, a gradient-norm-balanced schedule can target it directly.
+
+On the standard Set5 and Set14 benchmarks (held out; training used only CIFAR-10),
+the cross-frame formulation improves heavy-noise PSNR by **+2.89 dB** and
+**+2.72 dB** respectively over an identical temporal model without the penalty,
+and exceeds the single-frame baseline by +0.98 and +0.88 dB. It does so at a cost
+of ~0.9 dB on clean inputs.
+
+A control penalising *all three* Jacobian blocks performs **significantly better**
+(+2.44 dB vs +1.70 dB over three seeds, 4.7σ), at a clean-PSNR cost difference
+within noise. The hypothesis that sparing the centre block is what preserves clean
+fidelity is therefore **not supported**: the centre block can be penalised at
+almost no quality cost, and doing so helps. The contribution is the general
+principle of penalising input-sensitivity in temporal SR, not the specific block
+selection. A total-variation control yields +0.08 dB, indistinguishable from seed
+noise, confirming that the effect is specific to Jacobian-based penalties rather
+than to smoothness priors in general.
+
+We report the negative results alongside the positive ones, and we do not claim a
+temporal-flicker improvement large enough to be practically significant.
+
+---
+
+## 1. Motivation
+
+The design goal of temporal upscalers — FSR, DLSS, and their descendants — is to
+reconstruct a frame using information gathered across time. That is also their
+main failure mode. When a scene is static and sensor noise is independent per
+frame, the extra frames carry no signal about the current frame, only noise.
+A network trained to minimise reconstruction error has no incentive to
+distinguish the two.
+
+We measured this directly. After 400 optimisation steps on a three-frame model
+with no temporal regularisation:
+
+Both quantities below are **squared** Frobenius norms — i.e. Hutchinson estimates
+of `tr(JᵀJ)` for the relevant block — not norm magnitudes:
+
+| Quantity | Value (squared norm) |
+|---|---|
+| Cross-frame sensitivity, ‖∂ŷ/∂x_{t±1}‖²_F | 238.2 |
+| Same-frame sensitivity, ‖∂ŷ/∂x_t‖²_F | 192.0 |
+| **Ratio of squared norms** | **1.24** |
+
+The ratio is computed on squared norms, so it is a ratio of energies, not of
+derivative magnitudes; the corresponding ratio of norm magnitudes would be
+√1.24 ≈ 1.11. We state it in squared terms throughout for consistency with the
+penalty, which is itself a squared Frobenius norm.
+
+The network's output depends more strongly on frames it is not asked to
+reconstruct than on the one it is. At initialisation the ratio is 0 (the residual
+branch is zero-initialised), so this is learned behaviour, not architecture.
+
+## 2. Method
+
+### 2.1 Objective
+
+For a three-frame stack `x = [x_{t-1}, x_t, x_{t+1}]` and centre reconstruction
+`ŷ_t = f_θ(x)`:
+
+    L = ‖f_θ(x) − y_t‖²  +  γ · (1/p) · [ ‖∂ŷ_t/∂x_{t-1}‖²_F  +  ‖∂ŷ_t/∂x_{t+1}‖²_F ]
+
+with `p` the input dimensionality.
+
+We evaluate **two variants**:
+
+- **Selective (TRJ)**: the centre block `∂ŷ_t/∂x_t` is excluded, on the
+  hypothesis that edge fidelity depends on same-frame sensitivity and that
+  penalising it would blur the image.
+- **Full**: all three blocks are penalised, including the centre.
+
+The hypothesis behind the selective variant turns out to be **wrong** (§4.4).
+Full-block penalisation costs essentially nothing in clean PSNR and gains more
+under shift. We retain the selective variant in the results because it was the
+a-priori design and the comparison is informative, but the recommendation is the
+full-block form.
+
+### 2.2 Estimating the penalty
+
+The Frobenius norm is estimated by Hutchinson's method:
+
+    ‖J‖²_F = E_v[ ‖Jᵀv‖² ],   v ~ N(0, I) over outputs
+
+A cheaper alternative — differentiating `Σ y²` — yields `2Jᵀy`, whose norm is a
+single directional derivative rather than the Frobenius norm. We used the correct
+Hutchinson estimator throughout; the two estimators agreed to within 1% in
+validation (21,859 vs 22,043).
+
+The estimate is restricted to the prev/next blocks of `Jᵀv`, isolating
+cross-frame sensitivity by construction.
+
+**Implementation details.** Exactly **2 Hutchinson probes** are drawn per
+optimisation step (`n_probes=2`), each with a fresh `v ~ N(0, I)` over the output
+tensor, and the two estimates are averaged. This is a deliberate variance/cost
+trade-off: the estimator is unbiased for any probe count, and 2 probes kept
+per-step overhead near one extra backward pass while the seed-replication study
+(§4.3, σ ≈ 0.11 dB on OOD PSNR) confirms run-to-run noise stayed well below the
+effect size. No probe reuse across steps.
+
+### 2.3 Balancing
+
+A static coefficient is fragile: with γ=0.01 the penalty dominated reconstruction
+by roughly 6× and clean PSNR collapsed by 4.1 dB. We instead fix a *gradient-norm
+ratio* ρ and solve per step for
+
+    γ = ρ · ‖∇_θ L_rec‖ / ‖∇_θ L_jac‖
+
+smoothed by an EMA. Training begins with 500 steps of pure reconstruction so the
+model first learns to recover edges, then the penalty is introduced at a constant
+fraction of reconstruction gradient magnitude.
+
+**The adaptive γ carries no autograd connection.** Both gradient norms are
+obtained with `torch.autograd.grad(..., create_graph=False)`, whose results do not
+require grad, and the ratio is then cast to a Python `float` before use. The
+coefficient is therefore a pure scalar with no graph edge back to the parameters —
+stronger than a `.detach()` on a tensor. It cannot leak gradient information or
+accumulate unintended second-order terms, and `opt.step()` sees a constant
+multiplier for that step.
+
+### 2.4 Leak-free mask
+
+An earlier version masked the penalty using gradients of the clean target, which
+the model cannot see at inference. The mask is now computed from the degraded
+input only, following a per-image gradient-percentile threshold.
+
+## 3. Experimental setup
+
+- **Training data**: 4,000 CIFAR-10 training images (32×32), ×2 scale.
+- **Degradation**: 3×3 box blur → antialiased bilinear downsample → Poisson shot
+  noise at peak 60.
+- **Model**: 6 residual blocks, 48 channels. Single-frame: 3→3 conv in.
+  Temporal: 9→3 conv in (three frames), identical body.
+- **Training**: AdamW, lr 2e-4, batch 24, 2,400 steps, 500-step warmup.
+- **Metrics**: PSNR at clean input, at training noise (60), at heavier-than-trained
+  noise (6), and lighter (200). Flicker: mean absolute frame-to-frame difference
+  across 16 noisy realisations of static scenes.
+- **Seed replication**: 3 seeds per configuration (Table 2).
+- **Public benchmarks**: Set5 and Set14 high-resolution images, downloaded from
+  the canonical archives and cropped to 96×96 patches (40 and 112 patches).
+
+## 4. Results
+
+### 4.1 Held-out public benchmarks
+
+Trained on CIFAR-10, evaluated on Set5 / Set14. Neither benchmark was seen during
+training.
+
+| Model | Set5 clean | Set5 noisy60 | **Set5 OOD 6** | Set14 clean | Set14 noisy60 | **Set14 OOD 6** |
+|---|---|---|---|---|---|---|
+| Single-frame | 28.79 | **26.24** | 15.09 | 25.47 | **24.13** | 14.52 |
+| Temporal, no TRJ | **29.27** | 24.90 | 13.19 | **26.01** | 23.25 | 12.68 |
+| Temporal + TRJ ρ=0.15 | 28.68 | 25.05 | 15.01 | 25.57 | 23.44 | 14.54 |
+| Temporal + TRJ ρ=0.30 | 28.36 | 25.59 | **16.07** | 25.27 | 23.74 | **15.40** |
+
+Two findings:
+
+1. **Temporal context alone is harmful under shift.** No-TRJ temporal underperforms
+   the single-frame model by 1.90 dB on Set5 and 1.84 dB on Set14 at heavy noise.
+2. **TRJ restores and exceeds it.** +2.89 dB (Set5) and +2.72 dB (Set14) over
+   no-TRJ, and +0.98 / +0.88 dB over the single-frame baseline. Monotonic in ρ on
+   both benchmarks, on data from a different distribution than training.
+
+### 4.2 In-distribution (CIFAR-10 test slices)
+
+| ρ | clean | noisy | OOD heavy | OOD light | flicker |
+|---|---|---|---|---|---|
+| 0.00 | 23.98 | 21.65 | 12.52 | 23.33 | 0.0673 |
+| 0.05 | 23.83 | 21.74 | 13.02 | 23.31 | 0.0648 |
+| **0.15** | 23.60 | 21.81 | 14.21 | 23.16 | **0.0600** |
+| **0.30** | 23.24 | 21.93 | **15.02** | 22.92 | 0.0689 |
+
+### 4.3 Seed variance
+
+Table 2 — three seeds, 2,400 steps (mean ± std over seeds):
+
+| Config | clean PSNR | OOD heavy PSNR | flicker |
+|---|---|---|---|
+| Temporal, no TRJ | 24.059 ± 0.054 | 12.345 ± 0.112 | 0.0687 ± 0.0015 |
+| **Temporal + TRJ ρ=0.15** | 23.749 ± 0.092 | **14.040 ± 0.170** | **0.0624 ± 0.0018** |
+| Temporal + TV ρ=0.15 | 23.970 ± 0.051 | 12.422 ± 0.139 | 0.0669 ± 0.0016 |
+
+Seed-to-seed variation on OOD PSNR is 0.11–0.17 dB, an order of magnitude below
+the TRJ effect (+1.70 dB).
+
+### 4.4 Total variation control
+
+### 4.4 Control: full versus selective Jacobian (and TV)
+
+Table 3 — all configurations at ρ=0.15, three seeds, identical model, schedule,
+and warmup. Only the penalty term differs.
+
+| Config | clean PSNR | OOD heavy PSNR | Δ OOD vs no-TRJ | flicker |
+|---|---|---|---|---|
+| Temporal, no regularisation | 24.059 ± 0.054 | 12.345 ± 0.112 | — | 0.0687 ± 0.0015 |
+| + Total variation ρ=0.15 | 23.970 ± 0.051 | 12.422 ± 0.139 | **+0.077** | 0.0669 ± 0.0016 |
+| + Selective Jacobian (TRJ) ρ=0.15 | 23.749 ± 0.092 | 14.040 ± 0.170 | **+1.695** | 0.0624 ± 0.0018 |
+| + **Full Jacobian ρ=0.15** | 23.709 ± 0.062 | **14.789 ± 0.159** | **+2.444** | **0.0591 ± 0.0016** |
+
+Three conclusions, in decreasing order of confidence:
+
+**(a) The gain is specific to Jacobian penalties, not smoothing.** Total variation
+with the same balancing and budget produces +0.077 dB, well inside the seed
+standard deviation of 0.112 dB. It is statistically indistinguishable from no
+regularisation. The effect therefore comes from penalising *which inputs the
+network depends on*, not from smoothing the output.
+
+**(b) Full-block penalisation is better than selective.** Contrary to the
+hypothesis in §2.1, sparing the centre block buys no clean-PSNR protection:
+full Jacobian is +0.749 dB better on OOD PSNR (4.7σ) at a clean cost difference
+of −0.040 dB, i.e. within noise. A plausible reason is that the centre block at
+ρ=0.15 is being constrained only relatively — the ratio fixes total penalty
+gradient, so including the centre redistributes rather than amplifies.
+
+**(c) The selective variant is not a mistake, just not the optimum.** It still
+beats both controls substantially. We report both because the a-priori reasoning
+was reasonable and the empirical refutation is the more useful finding.
+
+## 5. Negative and ambiguous results
+
+**Temporal flicker improves only modestly.** Best reduction is 10.8% (ρ=0.15);
+at ρ=0.30 it reverses and is slightly worse than baseline. We do not have a
+confirmed explanation for the non-monotonicity and report it as unexplained.
+The 30% reduction we initially targeted was not achieved.
+
+**Clean-input PSNR degrades.** TRJ at ρ=0.30 falls 0.91 dB below no-TRJ temporal
+on Set5 and below the single-frame model on clean input. The method trades
+clean fidelity for robustness and is not a Pareto improvement in general.
+
+**The core hypothesis behind TRJ was refuted.** We predicted that penalising the
+centre block would blur edges. It does not: full-block penalisation matches
+selective on clean PSNR and beats it on robustness. The paper's original framing —
+that *sparing* the centre is the contribution — is incorrect, and the results are
+reported accordingly.
+
+**TV is a genuine control, not a straw man.** TV at the same gradient ratio gives
+a nominal +0.08 dB and a 2.6% flicker reduction — directionally consistent with
+"regularisation helps a little," but an order of magnitude below TRJ. The
+distinction between the two is the entire contribution.
+
+**The earlier spatial variant underperformed.** Applying the same penalty to a
+single-frame model (penalising the full Jacobian) produced 22.04 dB vs 26.18 dB
+for an unregularised baseline. Only the temporal, block-restricted formulation
+was beneficial.
+
+## 6. Limitations
+
+- **Single dataset for training**, single degradation operator, ×2 scale only.
+- **No learned degradation pipeline** (Real-ESRGAN-style) and no real sensor
+  noise; all distributions are synthetic Poisson.
+- **Not compared against temporal models with recurrence or flow warping**,
+  which is how production upscalers handle this problem.
+- **The public benchmark evaluation uses our own degradations**, not the
+  benchmark's standard bicubic-downsample LR/HR pairs, so numbers are not
+  comparable to published SISR leaderboards.
+- **CIFAR-10 is 32×32**; models trained there may not reflect full-resolution
+  behaviour.
+
+## 7. Reproducibility
+
+Code and artifact manifests accompany this report. All experiments ran on Modal
+A100-40GB instances; total compute is on the order of 4 GPU-hours.
+
+---
+
+## Appendix A: Artifacts
+
+- `artifacts/sr_strip.png` — ground truth / bicubic / TRJ across 8 scenes.
+- `artifacts/sr_flicker.png` — frame-to-frame difference heatmaps.
+
+Mean flicker against *bicubic* (not against the trained baseline) is 0.1301 →
+0.0676 on that scene set; these are different quantities and should not be
+conflated.
+
+## Appendix B: What would strengthen this
+
+1. ~~A competing-prior control (TV)~~ — completed; see Table 3. Generic smoothness
+   does not reproduce the gain.
+2. ~~Full-versus-selective block comparison~~ — completed; see Table 3. The
+   selective hypothesis was refuted; full-block penalisation is preferable.
+2. Evaluation on DIV2K validation with standard ×2 bicubic LR/HR pairs for
+   comparability with published work.
+3. Recurrence or explicit alignment to test whether TRJ complements, rather than
+   substitutes for, warp-based temporal fusion.
