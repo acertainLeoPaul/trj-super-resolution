@@ -3,8 +3,10 @@
 Code and artifacts for *Temporal Radioactive Jacobian Regularization for
 Multi-Frame Super-Resolution Under Distribution Shift*.
 
+**[📄 Read the paper (PDF)](PAPER.pdf)**
+
 > **Status:** technical report. Not peer reviewed. Single training dataset,
-> synthetic degradations only. See `PAPER.md` §6 for limitations.
+> synthetic degradations only. See §6 of the paper for limitations.
 
 ## The result in one paragraph
 
@@ -32,8 +34,8 @@ initial hypothesis that sparing the centre block preserves clean fidelity.
 
 | File | Purpose |
 |---|---|
-| `PAPER.md` | the report |
-| `Temporal-Radioactive-Jacobian.pdf` | rendered PDF |
+| `PAPER.pdf` | **the report** (canonical) |
+| `src/PAPER.md` | markdown source for the PDF |
 | `zenodo.json` | Zenodo deposition metadata |
 | `model.py` | single-frame SR network |
 | `temporal.py` | 3-frame temporal model + TRJ penalty |
@@ -41,7 +43,7 @@ initial hypothesis that sparing the centre block preserves clean fidelity.
 | `train.py` | single-frame training, Modal image definition |
 | `bench.py` | temporal training, evaluation, artifact rendering |
 | `paper_experiments.py` | seeded controls: TV, full-Jacobian, public benchmarks |
-| `pdfgen.py` | markdown → PDF renderer |
+| `pdfgen.py` | markdown → PDF renderer (`build`, `preview`) |
 | `artifacts/` | strip and flicker-heatmap PNGs |
 
 ## Reproducing
@@ -101,9 +103,9 @@ modal run pdfgen.py::build
 
 - **Code** (`*.py`): [Apache License 2.0](LICENSE) — includes an explicit patent
   grant. Copyright 2026 Leo Paul.
-- **Paper and figures** (`PAPER.md`, `Temporal-Radioactive-Jacobian.pdf`,
-  `artifacts/`): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) —
-  reuse with attribution.
+- **Paper and figures** (`PAPER.pdf`, `src/PAPER.md`, `artifacts/`):
+  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — reuse with
+  attribution.
 - **Benchmark images** (Set5, Set14): third-party, not redistributed. Downloaded
   at runtime into a gitignored `data/` directory; they retain their original
   terms.

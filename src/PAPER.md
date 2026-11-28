@@ -152,7 +152,7 @@ input only, following a per-image gradient-percentile threshold.
 - **Metrics**: PSNR at clean input, at training noise (60), at heavier-than-trained
   noise (6), and lighter (200). Flicker: mean absolute frame-to-frame difference
   across 16 noisy realisations of static scenes.
-- **Seed replication**: 3 seeds per configuration (Table 2).
+- **Seed replication**: 3 seeds per configuration (Table 2, §4.4).
 - **Public benchmarks**: Set5 and Set14 high-resolution images, downloaded from
   the canonical archives and cropped to 96×96 patches (40 and 112 patches).
 
@@ -193,20 +193,18 @@ three-seed means; we retain this table only to show the trend across ρ.
 
 ### 4.3 Seed variance
 
-Table 2 — three seeds, 2,400 steps (mean ± std over seeds):
+Every configuration in Table 2 (§4.4) is a mean over three seeds rather than a
+single run. Seed-to-seed standard deviation on OOD PSNR is **0.11–0.17 dB**, an
+order of magnitude below the TRJ effect (+1.70 dB) and below the full-versus
+selective gap (+0.75 dB, 4.7σ). The conclusions are therefore not artifacts of a
+lucky initialisation.
 
-| Config | clean PSNR | OOD heavy PSNR | flicker |
-|---|---|---|---|
-| Temporal, no TRJ | 24.059 ± 0.054 | 12.345 ± 0.112 | 0.0687 ± 0.0015 |
-| **Temporal + TRJ ρ=0.15** | 23.749 ± 0.092 | **14.040 ± 0.170** | **0.0624 ± 0.0018** |
-| Temporal + TV ρ=0.15 | 23.970 ± 0.051 | 12.422 ± 0.139 | 0.0669 ± 0.0016 |
-
-Seed-to-seed variation on OOD PSNR is 0.11–0.17 dB, an order of magnitude below
-the TRJ effect (+1.70 dB).
+Note that §4.2 above is a single-seed sweep; where the two disagree (flicker at
+ρ=0.15), Table 2 is authoritative.
 
 ### 4.4 Controls: full versus selective Jacobian, and TV
 
-Table 3 — all configurations at ρ=0.15, three seeds, identical model, schedule,
+Table 2 — all configurations at ρ=0.15, three seeds, identical model, schedule,
 and warmup. Only the penalty term differs.
 
 | Config | clean PSNR | OOD heavy PSNR | Δ OOD vs no-TRJ | flicker |
@@ -326,9 +324,9 @@ conflated.
 
 ## Appendix B: What would strengthen this
 
-1. ~~A competing-prior control (TV)~~ — completed; see Table 3. Generic smoothness
+1. ~~A competing-prior control (TV)~~ — completed; see Table 2. Generic smoothness
    does not reproduce the gain.
-2. ~~Full-versus-selective block comparison~~ — completed; see Table 3. The
+2. ~~Full-versus-selective block comparison~~ — completed; see Table 2. The
    selective hypothesis was refuted; full-block penalisation is preferable.
 3. Evaluation on DIV2K validation with standard ×2 bicubic LR/HR pairs for
    comparability with published work.
