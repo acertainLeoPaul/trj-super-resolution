@@ -277,10 +277,41 @@ actually distinct inputs.
 - **CIFAR-10 is 32×32**; models trained there may not reflect full-resolution
   behaviour.
 
-## 7. Reproducibility
+## 7. Reproducibility and compute
 
 Code and artifact manifests accompany this report. All experiments ran on Modal
-A100-40GB instances; total compute is on the order of 4 GPU-hours.
+A100-40GB instances; total wall-clock time was on the order of 4 GPU-hours.
+
+### 7.1 Analytic FLOPs
+
+These are convolution FLOPs counted analytically from the architecture
+(`2·C_in·C_out·k²·H·W` per conv, MACs doubled), **not** measured with
+`torch.utils.flop_counter`. Autograd bookkeeping, mask construction and Poisson
+sampling are excluded.
+
+Inference, per 96×96 patch at ×2:
+
+| Model | FLOPs | per input pixel |
+|---|---|---|
+| Single-frame (255,312 params) | 4.71 GFLOP | 511 kFLOP |
+| Three-frame temporal (257,904 params) | 4.75 GFLOP | 516 kFLOP |
+
+Temporal context costs **1%** more compute than single-frame: the extra six input
+channels are absorbed by a 9-channel head convolution, and the shared residual
+body dominates both variants (96% of total). For reference, a 1080p frame is
+**1.07 TFLOP**. Three frames are cheap; the expense is memory and latency, not
+arithmetic.
+
+Training: one step at batch 24 is 0.342 TFLOP forward+backward. The TRJ penalty
+requires a double-backward per probe, and with two probes per step adds 0.456
+TFLOP — a **2.33× multiplier** on training cost.
+
+Total across the major runs (24 training runs, 2,400 steps each unless noted,
+excluding validation-only jobs): **approximately 33 PFLOP**.
+
+For calibration, a single forward pass of a 321B-parameter language model over a
+1,000-token prompt is about 1.9 PFLOP, so the whole study is roughly equivalent
+to 17 such passes.
 
 ---
 
