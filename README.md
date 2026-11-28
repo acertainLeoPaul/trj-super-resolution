@@ -11,11 +11,13 @@ Multi-Frame Super-Resolution Under Distribution Shift*.
 A three-frame super-resolution model trained without temporal regularisation
 performs *worse* than a single-frame model on heavily noised inputs, because it
 learns to depend on neighbouring frames whose noise is independent of the signal.
-Penalising only the cross-frame input-output Jacobian blocks (TRJ) recovers and
-exceeds the single-frame baseline: **+2.89 dB / +2.72 dB** heavy-noise PSNR on
+Penalising the input-output Jacobian of the reconstruction (TRJ) recovers and
+exceeds the single-frame baseline: **+2.88 dB / +2.72 dB** heavy-noise PSNR on
 held-out Set5 / Set14 over an identical temporal model. A total-variation control
-given the same budget yields **+0.08 dB**, so the effect is specific to *which
-inputs the network depends on*, not to smoothing in general.
+given the same budget yields only **+0.08 dB**, so the effect is specific to
+Jacobian-based penalties rather than smoothing in general. A full-block control
+scores **+2.44 dB** against the selective variant's +1.70 dB, which refuted our
+initial hypothesis that sparing the centre block preserves clean fidelity.
 
 ## Key numbers (CIFAR-10, 3 seeds)
 
@@ -24,7 +26,7 @@ inputs the network depends on*, not to smoothing in general.
 | Temporal, no regularisation | 24.059 ± 0.054 | 12.345 ± 0.112 | 0.0687 |
 | Temporal + TV ρ=0.15 | 23.970 ± 0.051 | 12.422 ± 0.139 | 0.0669 |
 | Temporal + TRJ ρ=0.15 | 23.749 ± 0.092 | **14.040 ± 0.170** | 0.0624 |
-| Temporal + full Jacobian ρ=0.15 | see `PAPER.md` Table 3 | | |
+| Temporal + full Jacobian ρ=0.15 | 23.709 ± 0.062 | **14.789 ± 0.159** | 0.0591 |
 
 ## Layout
 
@@ -73,8 +75,8 @@ modal run pdfgen.py::build
 
 - **Clean PSNR drops** ~0.3 dB at ρ=0.15 versus unregularised temporal, and TRJ
   falls below the single-frame model on clean input at ρ=0.30.
-- **Temporal flicker improves only ~9–11%**, and reverses at ρ=0.30. We do not
-  have a confirmed explanation for the non-monotonicity.
+- **Temporal flicker improves only 9.2%** (three-seed mean), and reverses at
+  ρ=0.30. We do not have a confirmed explanation for the non-monotonicity.
 - **The Set5/Set14 numbers use our own degradation pipeline**, not each
   benchmark's standard LR/HR pairs, so they are not comparable to published SISR
   leaderboards.

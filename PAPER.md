@@ -13,17 +13,16 @@ temporal context. We show the opposite under distribution shift: a three-frame
 temporal upscaler scored *lower* than an otherwise identical single-frame model
 on heavily noised inputs, because it learns to rely on neighbouring frames whose
 noise is independent of the signal. We introduce **Temporal Radioactive Jacobian
-(TRJ) regularization**, which penalises only the input-output Jacobian blocks
-relating the reconstructed centre frame to its temporal neighbours, leaving the
-same-frame spatial derivative unpenalised so that edge response is preserved.
-Because the sensitivity ratio between cross-frame and same-frame derivatives is
-large and measurable, a gradient-norm-balanced schedule can target it directly.
+(TRJ) regularization**, which penalises the input-output Jacobian of the
+reconstruction with respect to its input frames. Because the ratio between
+cross-frame and same-frame sensitivity is large and directly measurable, a
+gradient-norm-balanced schedule can target it without a hand-tuned coefficient.
 
 On the standard Set5 and Set14 benchmarks (held out; training used only CIFAR-10),
-the cross-frame formulation improves heavy-noise PSNR by **+2.89 dB** and
-**+2.72 dB** respectively over an identical temporal model without the penalty,
-and exceeds the single-frame baseline by +0.98 and +0.88 dB. It does so at a cost
-of ~0.9 dB on clean inputs.
+the cross-frame formulation at ρ=0.30 improves heavy-noise PSNR by **+2.88 dB**
+and **+2.72 dB** respectively over an identical temporal model without the
+penalty, and exceeds the single-frame baseline by +0.98 and +0.88 dB. It does so
+at a cost of ~0.9 dB on clean inputs.
 
 A control penalising *all three* Jacobian blocks performs **significantly better**
 (+2.44 dB vs +1.70 dB over three seeds, 4.7σ), at a clean-PSNR cost difference
@@ -50,10 +49,9 @@ A network trained to minimise reconstruction error has no incentive to
 distinguish the two.
 
 We measured this directly. After 400 optimisation steps on a three-frame model
-with no temporal regularisation:
-
-Both quantities below are **squared** Frobenius norms — i.e. Hutchinson estimates
-of `tr(JᵀJ)` for the relevant block — not norm magnitudes:
+with no temporal regularisation, the two quantities below were observed. Both are
+**squared** Frobenius norms — Hutchinson estimates of `tr(JᵀJ)` for the relevant
+block — not norm magnitudes:
 
 | Quantity | Value (squared norm) |
 |---|---|
@@ -105,8 +103,9 @@ single directional derivative rather than the Frobenius norm. We used the correc
 Hutchinson estimator throughout; the two estimators agreed to within 1% in
 validation (21,859 vs 22,043).
 
-The estimate is restricted to the prev/next blocks of `Jᵀv`, isolating
-cross-frame sensitivity by construction.
+For the selective variant the estimate is restricted to the prev/next blocks of
+`Jᵀv`, isolating cross-frame sensitivity by construction. The full variant sums
+all three blocks.
 
 **Implementation details.** Exactly **2 Hutchinson probes** are drawn per
 optimisation step (`n_probes=2`), each with a fresh `v ~ N(0, I)` over the output
@@ -175,11 +174,15 @@ Two findings:
 
 1. **Temporal context alone is harmful under shift.** No-TRJ temporal underperforms
    the single-frame model by 1.90 dB on Set5 and 1.84 dB on Set14 at heavy noise.
-2. **TRJ restores and exceeds it.** +2.89 dB (Set5) and +2.72 dB (Set14) over
+2. **TRJ restores and exceeds it.** +2.88 dB (Set5) and +2.72 dB (Set14) over
    no-TRJ, and +0.98 / +0.88 dB over the single-frame baseline. Monotonic in ρ on
    both benchmarks, on data from a different distribution than training.
 
-### 4.2 In-distribution (CIFAR-10 test slices)
+### 4.2 In-distribution, single seed (CIFAR-10 training images)
+
+These numbers come from the initial sweep and use the training images, not a held-out
+split, so they measure fit rather than generalisation. Table 2 supersedes them with
+three-seed means; we retain this table only to show the trend across ρ.
 
 | ρ | clean | noisy | OOD heavy | OOD light | flicker |
 |---|---|---|---|---|---|
@@ -201,9 +204,7 @@ Table 2 — three seeds, 2,400 steps (mean ± std over seeds):
 Seed-to-seed variation on OOD PSNR is 0.11–0.17 dB, an order of magnitude below
 the TRJ effect (+1.70 dB).
 
-### 4.4 Total variation control
-
-### 4.4 Control: full versus selective Jacobian (and TV)
+### 4.4 Controls: full versus selective Jacobian, and TV
 
 Table 3 — all configurations at ρ=0.15, three seeds, identical model, schedule,
 and warmup. Only the penalty term differs.
@@ -236,10 +237,12 @@ was reasonable and the empirical refutation is the more useful finding.
 
 ## 5. Negative and ambiguous results
 
-**Temporal flicker improves only modestly.** Best reduction is 10.8% (ρ=0.15);
-at ρ=0.30 it reverses and is slightly worse than baseline. We do not have a
-confirmed explanation for the non-monotonicity and report it as unexplained.
-The 30% reduction we initially targeted was not achieved.
+**Temporal flicker improves only modestly.** Over three seeds the selective
+variant reduces flicker by 9.2% (ρ=0.15); the single-seed sweep at the same
+setting showed 10.8%, and we quote the three-seed figure as the more reliable
+one. At ρ=0.30 flicker rises again and is slightly worse than baseline. We do not
+have a confirmed explanation for the non-monotonicity and report it as
+unexplained. The 30% reduction we initially targeted was not achieved.
 
 **Clean-input PSNR degrades.** TRJ at ρ=0.30 falls 0.91 dB below no-TRJ temporal
 on Set5 and below the single-frame model on clean input. The method trades
@@ -256,10 +259,10 @@ a nominal +0.08 dB and a 2.6% flicker reduction — directionally consistent wit
 "regularisation helps a little," but an order of magnitude below TRJ. The
 distinction between the two is the entire contribution.
 
-**The earlier spatial variant underperformed.** Applying the same penalty to a
-single-frame model (penalising the full Jacobian) produced 22.04 dB vs 26.18 dB
-for an unregularised baseline. Only the temporal, block-restricted formulation
-was beneficial.
+**The penalty is only beneficial in the temporal setting.** Applying it to a
+single-frame model — where the "neighbours" are the same frame — produced 22.04 dB
+against 26.18 dB for an unregularised baseline. The gain requires frames that are
+actually distinct inputs.
 
 ## 6. Limitations
 
@@ -296,7 +299,7 @@ conflated.
    does not reproduce the gain.
 2. ~~Full-versus-selective block comparison~~ — completed; see Table 3. The
    selective hypothesis was refuted; full-block penalisation is preferable.
-2. Evaluation on DIV2K validation with standard ×2 bicubic LR/HR pairs for
+3. Evaluation on DIV2K validation with standard ×2 bicubic LR/HR pairs for
    comparability with published work.
-3. Recurrence or explicit alignment to test whether TRJ complements, rather than
+4. Recurrence or explicit alignment to test whether TRJ complements, rather than
    substitutes for, warp-based temporal fusion.
