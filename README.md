@@ -97,5 +97,13 @@ modal run pdfgen.py::build
 
 ## License
 
-Code MIT. Text CC-BY-4.0. Benchmark images retain their original licenses
-(Set5, Set14 — see their publication terms).
+- **Code** (`*.py`): [Apache License 2.0](LICENSE) — includes an explicit patent
+  grant. Copyright 2026 Leo Paul.
+- **Paper and figures** (`PAPER.md`, `Temporal-Radioactive-Jacobian.pdf`,
+  `artifacts/`): [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) —
+  reuse with attribution.
+- **Benchmark images** (Set5, Set14): third-party, not redistributed. Downloaded
+  at runtime into a gitignored `data/` directory; they retain their original
+  terms.
+
+SPDX identifier for the code: `Apache-2.0`.
