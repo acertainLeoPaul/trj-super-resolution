@@ -53,7 +53,7 @@ temporal-flicker improvement large enough to be practically significant.
 
 ## 1. Motivation
 
-The design goal of temporal upscalers — FSR, DLSS, and their descendants — is to
+The design goal of temporal upscalers — FSR [7], DLSS, and their descendants — is to
 reconstruct a frame using information gathered across time. That is also their
 main failure mode. When a scene is static and sensor noise is independent per
 frame, the extra frames carry no signal about the current frame, only noise.
@@ -62,7 +62,7 @@ distinguish the two.
 
 We measured this directly. After 400 optimisation steps on a three-frame model
 with no temporal regularisation, the two quantities below were observed. Both are
-**squared** Frobenius norms — Hutchinson estimates of `tr(JᵀJ)` for the relevant
+**squared** Frobenius norms — Hutchinson estimates [2] of `tr(JᵀJ)` for the relevant
 block — not norm magnitudes:
 
 | Quantity | Value (squared norm) |
@@ -89,7 +89,9 @@ For a three-frame stack `x = [x_{t-1}, x_t, x_{t+1}]` and centre reconstruction
 
     L = ‖f_θ(x) − y_t‖²  +  γ · (1/p) · [ ‖∂ŷ_t/∂x_{t-1}‖²_F  +  ‖∂ŷ_t/∂x_{t+1}‖²_F ]
 
-with `p` the input dimensionality.
+with `p` the input dimensionality. The Frobenius term is the smoothness prior used
+by contractive autoencoders [1], applied here to a temporal input remainder rather
+than to a single-frame reconstruction.
 
 We evaluate **two variants**:
 
@@ -106,7 +108,7 @@ full-block form.
 
 ### 2.2 Estimating the penalty
 
-The Frobenius norm is estimated by Hutchinson's method:
+The Frobenius norm is estimated by Hutchinson's method [2]:
 
     ‖J‖²_F = E_v[ ‖Jᵀv‖² ],   v ~ N(0, I) over outputs
 
@@ -155,7 +157,7 @@ input only, following a per-image gradient-percentile threshold.
 
 ## 3. Experimental setup
 
-- **Training data**: 4,000 CIFAR-10 training images (32×32), ×2 scale.
+- **Training data**: 4,000 CIFAR-10 [3] training images (32×32), ×2 scale.
 - **Degradation**: 3×3 box blur → antialiased bilinear downsample → Poisson shot
   noise at peak 60.
 - **Model**: 6 residual blocks, 48 channels. Single-frame: 3→3 conv in.
@@ -165,7 +167,7 @@ input only, following a per-image gradient-percentile threshold.
   noise (6), and lighter (200). Flicker: mean absolute frame-to-frame difference
   across 16 noisy realisations of static scenes.
 - **Seed replication**: 3 seeds per configuration (Table 2, §4.4).
-- **Public benchmarks**: Set5 and Set14 high-resolution images, downloaded from
+- **Public benchmarks**: Set5 [5] and Set14 [6] high-resolution images, downloaded from
   the canonical archives and cropped to 96×96 patches (40 and 112 patches).
 
 ## 4. Results
@@ -250,7 +252,7 @@ was reasonable and the empirical refutation is the more useful finding.
 Sections 4.1–4.4 build the temporal stack by degrading a single image three
 times. That tests cross-frame sensitivity, but the neighbours carry no genuine
 motion, which is a favourable case for a penalty that suppresses cross-frame
-dependence. Vimeo-90K provides consecutive frames of real motion, so it is the
+dependence. Vimeo-90K [4] provides consecutive frames of real motion, so it is the
 necessary test of whether the result generalises.
 
 Frames are cropped to 128×128 and degraded independently (blur, ×2 downsample,
@@ -338,7 +340,7 @@ actually distinct inputs.
 ## 6. Limitations
 
 - **Single dataset for training**, single degradation operator, ×2 scale only.
-- **No learned degradation pipeline** (Real-ESRGAN-style) and no real sensor
+- **No learned degradation pipeline** (Real-ESRGAN-style [8]) and no real sensor
   noise; all distributions are synthetic Poisson.
 - **Not compared against temporal models with recurrence or flow warping**,
   which is how production upscalers handle this problem.
@@ -350,7 +352,7 @@ actually distinct inputs.
 - **Misalignment is a proxy for motion-vector error**, not the thing itself. This
   model consumes pixels and has no motion-vector input, so corrupted MVs cannot
   be injected; a spatial displacement is the closest available analogue.
-- **No comparison against aligned recurrent models** such as BasicVSR, which
+- **No comparison against aligned recurrent models** such as BasicVSR [9], which
   would be 24× larger (6.3M parameters) and use explicit optical flow. The claim
   here concerns the effect of a Jacobian penalty within a fixed architecture, not
   absolute super-resolution quality.
@@ -412,3 +414,34 @@ conflated.
    comparability with published work.
 4. Recurrence or explicit alignment to test whether TRJ complements, rather than
    substitutes for, warp-based temporal fusion.
+
+---
+
+## References
+
+[1] S. Rifai, P. Vincent, X. Muller, X. Glorot, Y. Bengio. Contractive
+Auto-Encoders: Explicit Invariance During Feature Extraction. ICML, 2011.
+
+[2] M. F. Hutchinson. A stochastic estimator of the trace of the influence matrix
+for Laplacian smoothing splines. Communications in Statistics — Simulation and
+Computation, 19(2):433–450, 1990.
+
+[3] A. Krizhevsky. Learning multiple layers of features from tiny images.
+Technical report, University of Toronto, 2009.
+
+[4] T. Xue, B. Chen, J. Wu, D. Wei, W. T. Freeman. Video Enhancement with Task-
+Oriented Flow. International Journal of Computer Vision, 127(8):1106–1125, 2019.
+
+[5] M. Bevilacqua, A. Roumy, C. Guillemot, M.-L. Alberi-Morel. Low-complexity
+single-image super-resolution based on nonnegative neighbor embedding. BMVC, 2012.
+
+[6] R. Zeyde, M. Elad, M. Protter. On single image scale-up using sparse-
+representations. Curves and Surfaces, 2010.
+
+[7] AMD. FidelityFX Super Resolution. GPUOpen, 2021.
+
+[8] X. Wang, L. Xie, C. Dong, Y. Shan. Real-ESRGAN: Training Real-World Blind
+Super-Resolution with Pure Synthetic Data. ICCV Workshops, 2021.
+
+[9] K. C. K. Chan, X. Wang, K. Yu, C. Dong, C. C. Loy. BasicVSR: The Search for
+Essential Components in Video Super-Resolution and Beyond. CVPR, 2021.

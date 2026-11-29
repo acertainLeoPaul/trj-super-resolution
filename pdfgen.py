@@ -152,9 +152,19 @@ def md_to_flowables(md: str):
                 flow.append(Paragraph("&bull; " + inline(" ".join(parts)), body))
             continue
         elif re.match(r"^\d+\.\s", ln.strip()):
+            # join wrapped continuations so each numbered item is one paragraph
             while i < len(lines) and re.match(r"^\d+\.\s", lines[i].strip()):
-                flow.append(Paragraph(inline(lines[i].strip()), body))
+                parts = [lines[i].strip()]
                 i += 1
+                while (
+                    i < len(lines)
+                    and lines[i].strip()
+                    and not re.match(r"^\d+\.\s", lines[i].strip())
+                    and not lines[i].startswith(("#", "|", "---"))
+                ):
+                    parts.append(lines[i].strip())
+                    i += 1
+                flow.append(Paragraph(inline(" ".join(parts)), body))
             continue
         elif ln.strip():
             buf = [ln.strip()]
