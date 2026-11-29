@@ -3,7 +3,9 @@
 Code and artifacts for *Temporal Radioactive Jacobian Regularization for
 Multi-Frame Super-Resolution Under Distribution Shift*.
 
-**[📄 Read the paper (PDF)](PAPER.pdf)**
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24654247.svg)](https://doi.org/10.5281/zenodo.24654247)
+
+**[📄 Read the paper (PDF)](PAPER.pdf)** · archived at **[doi:10.5281/zenodo.24654247](https://doi.org/10.5281/zenodo.24654247)**
 
 > **Status:** technical report. Not peer reviewed. Single training dataset,
 > synthetic degradations only. See §6 of the paper for limitations.
@@ -112,11 +114,15 @@ modal run pdfgen.py::build
 
 ```bibtex
 @techreport{paul2026trj,
-  title  = {Temporal Radioactive Jacobian Regularization for Multi-Frame
-            Super-Resolution Under Distribution Shift},
-  author = {Paul, Leo},
-  year   = {2026},
-  note   = {Technical report}
+  title      = {Temporal Radioactive Jacobian Regularization for Multi-Frame
+                Super-Resolution Under Distribution Shift},
+  author     = {Paul, Leo},
+  year       = {2026},
+  month      = nov,
+  publisher  = {Zenodo},
+  version    = {1.0},
+  doi        = {10.5281/zenodo.24654247},
+  url        = {https://doi.org/10.5281/zenodo.24654247}
 }
 ```
 
