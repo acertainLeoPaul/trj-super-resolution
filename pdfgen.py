@@ -133,9 +133,23 @@ def md_to_flowables(md: str):
         elif ln.strip() == "---":
             flow.append(Spacer(1, 6))
         elif re.match(r"^[-*]\s+\S", ln.strip()) and not ln.strip().startswith("**"):
-            while i < len(lines) and re.match(r"^[-*]\s+\S", lines[i].strip()) and not lines[i].strip().startswith("**"):
-                flow.append(Paragraph("&bull; " + inline(lines[i].strip()[2:]), body))
+            # a bullet may wrap across source lines; join continuations until the
+            # next bullet, blank line, heading or rule
+            while i < len(lines):
+                raw = lines[i]
+                if not re.match(r"^[-*]\s+\S", raw.strip()) or raw.strip().startswith("**"):
+                    break
+                parts = [raw.strip()[2:]]
                 i += 1
+                while (
+                    i < len(lines)
+                    and lines[i].strip()
+                    and not re.match(r"^[-*]\s+\S", lines[i].strip())
+                    and not lines[i].startswith(("#", "|", "---"))
+                ):
+                    parts.append(lines[i].strip())
+                    i += 1
+                flow.append(Paragraph("&bull; " + inline(" ".join(parts)), body))
             continue
         elif re.match(r"^\d+\.\s", ln.strip()):
             while i < len(lines) and re.match(r"^\d+\.\s", lines[i].strip()):

@@ -15,11 +15,19 @@ performs *worse* than a single-frame model on heavily noised inputs, because it
 learns to depend on neighbouring frames whose noise is independent of the signal.
 Penalising the input-output Jacobian of the reconstruction (TRJ) recovers and
 exceeds the single-frame baseline: **+2.88 dB / +2.72 dB** heavy-noise PSNR on
-held-out Set5 / Set14 over an identical temporal model. A total-variation control
-given the same budget yields only **+0.08 dB**, so the effect is specific to
-Jacobian-based penalties rather than smoothing in general. A full-block control
-scores **+2.44 dB** against the selective variant's +1.70 dB, which refuted our
-initial hypothesis that sparing the centre block preserves clean fidelity.
+held-out Set5 / Set14 over an identical temporal model. The effect replicates on
+Vimeo-90K with genuine consecutive frames: **+2.89 dB** at ρ=0.15 and **+5.01 dB**
+at ρ=0.30. A total-variation control given the same budget yields only **+0.08 dB**,
+so the effect is specific to Jacobian-based penalties rather than smoothing in
+general. A full-block control scores **+2.44 dB** against the selective variant's
++1.70 dB, refuting our initial hypothesis that sparing the centre block preserves
+clean fidelity.
+
+A shuffle ablation (neighbours from unrelated clips) still gains **+2.12 dB**,
+so the penalty suppresses noise; the extra +2.89 dB with true neighbours means it
+also helps exploit real temporal structure. Displacing neighbours by ±6 px, a proxy
+for motion-vector error, leaves **+3.26 dB** — the motion benefit is
+registration-sensitive.
 
 ## Key numbers (CIFAR-10, 3 seeds)
 
@@ -29,6 +37,14 @@ initial hypothesis that sparing the centre block preserves clean fidelity.
 | Temporal + TV ρ=0.15 | 23.970 ± 0.051 | 12.422 ± 0.139 | 0.0669 |
 | Temporal + TRJ ρ=0.15 | 23.749 ± 0.092 | **14.040 ± 0.170** | 0.0624 |
 | Temporal + full Jacobian ρ=0.15 | 23.709 ± 0.062 | **14.789 ± 0.159** | 0.0591 |
+
+Vimeo-90K, real motion, three seeds (OOD heavy PSNR):
+
+| Condition | no penalty | TRJ ρ=0.30 |
+|---|---|---|
+| True neighbours | 15.69 | **20.70** (+5.01) |
+| Shuffled neighbours | 15.58 | **17.69** (+2.12) |
+| Misaligned (±6 px) | 15.22 | **18.47** (+3.26) |
 
 ## Layout
 
@@ -82,8 +98,13 @@ modal run pdfgen.py::build
 - **The Set5/Set14 numbers use our own degradation pipeline**, not each
   benchmark's standard LR/HR pairs, so they are not comparable to published SISR
   leaderboards.
-- **Only CIFAR-10 was used for training** (32×32). Behaviour at full resolution
-  is untested.
+- **Only CIFAR-10 was used for training** (32×32). Vimeo-90K supplies real
+  motion, but only 128×128 crops; full-resolution behaviour is untested.
+- **Misalignment is a proxy for motion-vector error**, not the thing itself —
+  this model consumes pixels and has no MV input.
+- **No comparison against aligned recurrent models** such as BasicVSR (6.3M
+  parameters, explicit optical flow). The claim concerns the effect of a Jacobian
+  penalty within a fixed architecture, not absolute SR quality.
 - **The full-Jacobian control is included** — see Table 3 — because it bears on
   whether sparing the centre block is actually necessary.
 
